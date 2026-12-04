@@ -66,6 +66,7 @@ namespace STDEXEC
     template <class _Tuple, class _Ty>
     using __fwd_element_t = __copy_cvref_t<_Tuple&&, _Ty>;
 
+#  if STDEXEC_NO_STDCPP_REFLECTION()
     template <class _Ty, std::size_t _Idx>
     struct __box
     {
@@ -239,6 +240,43 @@ namespace STDEXEC
       STDEXEC_IMMOVABLE_NO_UNIQUE_ADDRESS
       _Tp7                    __val7;
     };
+#  else
+    consteval auto __member_spec(std::meta::info __type, std::size_t __i) -> std::meta::info
+    {
+      std::string __name = "__val";
+      std::string __digits;
+      do
+      {
+        __digits.insert(__digits.begin(), char('0' + __i % 10));
+        __i /= 10;
+      }
+      while (__i != 0);
+      __name += __digits;
+
+      return std::meta::data_member_spec(__type,
+                                         {.name = std::move(__name), .no_unique_address = true});
+    }
+
+    template <class... _Ts>
+    struct __tuple_storage
+    {
+      struct __type;
+
+      consteval
+      {
+        std::size_t                  __i = 0;
+        std::vector<std::meta::info> __specs;
+        (__specs.push_back(__member_spec(^^_Ts, __i++)), ...);
+        std::meta::define_aggregate(^^__type, __specs);
+      }
+    };
+
+    template <class... _Ts>
+    struct __tuple : __detail::__tuple_storage<_Ts...>::__type
+    {
+      static constexpr std::size_t __size = sizeof...(_Ts);
+    };
+#  endif
 
     template <class... _Ts>
     STDEXEC_HOST_DEVICE_DEDUCTION_GUIDE __tuple(_Ts...) -> __tuple<_Ts...>;
@@ -403,6 +441,7 @@ namespace STDEXEC
     }
   }  // namespace __tup
 
+#  if STDEXEC_NO_STDCPP_REFLECTION()
   STDEXEC_MODULE_EXPORT_AUTHORING
   template <size_t _Index, class _Tuple>
   STDEXEC_ATTRIBUTE(nodiscard, always_inline, host, device)
@@ -455,6 +494,32 @@ namespace STDEXEC
       STDEXEC_UNREACHABLE();
     }
   }
+#  else
+  STDEXEC_MODULE_EXPORT_AUTHORING
+  template <size_t _Index, class _Tuple>
+  STDEXEC_ATTRIBUTE(nodiscard, always_inline, host, device)
+  constexpr auto __get(_Tuple&& __tupl) noexcept -> auto&&
+  {
+    using __tuple_t       = STDEXEC_REMOVE_REFERENCE(_Tuple);
+    constexpr auto __size = __tuple_t::__size;
+    static_assert(_Index < __size, "Index out of bounds in __get");
+
+    constexpr auto __ctx    = std::meta::access_context::current();
+    constexpr auto __base   = std::meta::type_of(std::meta::bases_of(^^__tuple_t, __ctx)[0]);
+    constexpr auto __member = std::meta::nonstatic_data_members_of(__base, __ctx)[_Index];
+
+    // Plain derived-to-base conversion, preserving constness; avoids relying on
+    // splicing an inherited member through the derived object.
+    using __storage_t = [:__base:];
+    using __ref_t =
+      std::conditional_t<std::is_const_v<__tuple_t>, __storage_t const &, __storage_t&>;
+
+    using __elem_t = [:std::meta::type_of(
+                         __member):];  // declared type, like decltype(__tupl.__valN)
+    return static_cast<__tup::__fwd_element_t<_Tuple, __elem_t>>(
+      static_cast<__ref_t>(__tupl).[:__member:]);
+  }
+#  endif
 
   //
   // __decayed_tuple<Ts...>

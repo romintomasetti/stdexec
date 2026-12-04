@@ -45,7 +45,10 @@ namespace
   };
 
   // more than eight elements, so the tuple stores its elements in base classes
-  using large_tuple = __tuple<int, int, int, int, int, int, int, int, int &, int &&>;
+  using large_tuple =
+    __tuple<int, int, int, int, int, int, int, int, int &, int &&, int const &, int, int>;
+
+  static_assert(std::is_aggregate_v<large_tuple>);
 
   TEST_CASE("__apply passes each element of a tuple as std::get would", "[detail][tuple]")
   {
@@ -71,11 +74,12 @@ namespace
     SECTION("the same holds for a tuple of more than eight elements")
     {
       large_tuple tupl{
-        {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {i}, {std::move(j)}}
+        {{0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}, {i}, {std::move(j)}, {i}, {i}, {i}}
       };
-      std::array<bool, 10> moved{true, true, true, true, true, true, true, true, false, true};
+      std::array<bool, 13>
+        moved{true, true, true, true, true, true, true, true, false, true, false, true, true};
       REQUIRE(__apply(rvalue_args{}, std::move(tupl)) == moved);
-      REQUIRE(__apply(rvalue_args{}, tupl) == std::array<bool, 10>{});
+      REQUIRE(__apply(rvalue_args{}, tupl) == std::array<bool, 13>{});
     }
 
     SECTION("a function taking an element by value moves from an rvalue reference")
@@ -103,5 +107,8 @@ namespace
     STATIC_REQUIRE(std::is_same_v<decltype(__get<8>(std::declval<large_tuple>())), int &>);
     STATIC_REQUIRE(std::is_same_v<decltype(__get<9>(std::declval<large_tuple>())), int &&>);
     STATIC_REQUIRE(std::is_same_v<decltype(__get<9>(std::declval<large_tuple &>())), int &>);
+    STATIC_REQUIRE(std::is_same_v<decltype(__get<10>(std::declval<large_tuple &>())), int const &>);
+    STATIC_REQUIRE(std::is_same_v<decltype(__get<11>(std::declval<large_tuple &>())), int &>);
+    STATIC_REQUIRE(std::is_same_v<decltype(__get<12>(std::declval<large_tuple &>())), int &>);
   }
 }  // namespace
