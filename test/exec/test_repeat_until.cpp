@@ -564,4 +564,23 @@ namespace
     ex::start(op);
     CHECK(invoked == 1);
   }
+
+  TEST_CASE("repeat_until may be used as a successor", "[adaptors][repeat_until]")
+  {
+    unsigned int value = 42;
+
+    auto sndr = stdexec::just(std::addressof(value))
+              | stdexec::then(
+                  [](unsigned int *const ptr) noexcept
+                  {
+                    CHECK(*ptr == 42);
+                    --ptr;
+                  })
+              | exec::repeat_until(
+                  stdexec::just(std::addressof(value))
+                  | stdexec::then([](unsigned int *const ptr) noexcept { return --ptr > 0; }))
+              | stdexec::then([&value]() noexcept { CHECK(value == 1); });
+
+    stdexec::sync_wait(std::move(sndr));
+  }
 }  // namespace
